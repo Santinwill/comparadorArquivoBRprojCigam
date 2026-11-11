@@ -74,10 +74,6 @@ def main() -> int:
 
         generate_fiscal_report()
 
-        #
-        # Esta função só será executada se todo o processamento
-        # anterior terminar sem levantar exceção.
-        #
         delete_input_files_after_success()
 
     except FileNotFoundError as error:

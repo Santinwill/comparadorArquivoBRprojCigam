@@ -2,6 +2,12 @@ from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from openpyxl import Workbook
+from openpyxl.chart import (
+    BarChart,
+    DoughnutChart,
+    Reference,
+)
+from openpyxl.chart.label import DataLabelList
 from openpyxl.styles import (
     Alignment,
     Font,
@@ -31,10 +37,10 @@ OUTPUT_FILE = OUTPUT_DIR / "Fiscal_Comparison.xlsx"
 # ============================================================
 # para utilizar peiodo predeterminado comentar o daily e utilizar o monthly, depois ajustar as datas
 # ============================================================
-# REPORT_MODE = "DAILY"
-REPORT_MODE = "MONTHLY"
-REPORT_START_DATE = date(2026, 10, 1)
-REPORT_END_DATE = date(2026, 10, 31)
+REPORT_MODE = "DAILY"
+# REPORT_MODE = "MONTHLY"
+# REPORT_START_DATE = date(2026, 11, 1)
+# REPORT_END_DATE = date(2026, 11, 30)
 
 INTEGER_NUMERIC_FORMAT = "0"
 DECIMAL_NUMERIC_FORMAT = "0.###############################"
@@ -79,6 +85,57 @@ GRAY_FILL = PatternFill(
     fgColor="D9E1F2",
 )
 
+DASHBOARD_BLUE_FILL = PatternFill(
+    fill_type="solid",
+    fgColor="5B9BD5",
+)
+
+DASHBOARD_DARK_BLUE_FILL = PatternFill(
+    fill_type="solid",
+    fgColor="1F4E78",
+)
+
+DASHBOARD_RED_FILL = PatternFill(
+    fill_type="solid",
+    fgColor="C00000",
+)
+
+DASHBOARD_YELLOW_FILL = PatternFill(
+    fill_type="solid",
+    fgColor="BF9000",
+)
+
+DASHBOARD_GREEN_FILL = PatternFill(
+    fill_type="solid",
+    fgColor="548235",
+)
+
+DASHBOARD_ORANGE_FILL = PatternFill(
+    fill_type="solid",
+    fgColor="C65911",
+)
+
+DASHBOARD_GRAY_FILL = PatternFill(
+    fill_type="solid",
+    fgColor="7F7F7F",
+)
+
+DASHBOARD_WHITE_FONT = Font(
+    color="FFFFFF",
+    bold=True,
+)
+
+DASHBOARD_VALUE_FONT = Font(
+    color="FFFFFF",
+    bold=True,
+    size=20,
+)
+
+DASHBOARD_LABEL_FONT = Font(
+    color="FFFFFF",
+    bold=True,
+    size=10,
+)
 
 METADATA_COLUMNS = [
     "COMPARISON_STATUS",
@@ -884,62 +941,151 @@ def create_summary_sheet(
         title="Resumo",
         index=0,
     )
+    worksheet.sheet_view.showGridLines = False
+    worksheet.sheet_properties.pageSetUpPr.fitToPage = True
+    worksheet.page_setup.orientation = "landscape"
+    worksheet.page_setup.fitToWidth = 1
+    worksheet.page_setup.fitToHeight = 0
+    worksheet.sheet_properties.outlinePr.summaryBelow = True
 
+    # Cabeçalho do dashboard
+    worksheet.merge_cells("A1:L1")
     worksheet["A1"] = "Resumo da Comparação Fiscal"
     worksheet["A1"].font = Font(
+        name="Aptos Display",
         bold=True,
-        size=16,
+        size=20,
         color="FFFFFF",
     )
-    worksheet["A1"].fill = HEADER_FILL
+    worksheet["A1"].fill = DASHBOARD_DARK_BLUE_FILL
+    worksheet["A1"].alignment = Alignment(
+        horizontal="center",
+        vertical="center",
+    )
+    for column_number in range(1, 13):
+        worksheet.cell(row=1, column=column_number).fill = (
+            DASHBOARD_DARK_BLUE_FILL
+        )
+    worksheet.row_dimensions[1].height = 38
 
-    worksheet.merge_cells(
-        start_row=1,
-        start_column=1,
-        end_row=1,
-        end_column=3,
+    if REPORT_MODE == "MONTHLY":
+        reference_text = (
+            f"Período analisado: "
+            f"{REPORT_START_DATE.strftime('%d/%m/%Y')} a "
+            f"{REPORT_END_DATE.strftime('%d/%m/%Y')}"
+        )
+    else:
+        reference_text = "Processamento diário: DATA_ENTRADA do dia anterior"
+
+    worksheet.merge_cells("A2:L2")
+    worksheet["A2"] = (
+        "Visão gerencial do processamento e resultado da comparação  |  "
+        f"{reference_text}"
+    )
+    worksheet["A2"].font = Font(
+        name="Aptos",
+        italic=True,
+        size=10,
+        color="D9EAF7",
+    )
+    worksheet["A2"].fill = DASHBOARD_DARK_BLUE_FILL
+    worksheet["A2"].alignment = Alignment(
+        horizontal="center",
+        vertical="center",
+    )
+    for column_number in range(1, 13):
+        worksheet.cell(row=2, column=column_number).fill = (
+            DASHBOARD_DARK_BLUE_FILL
+        )
+    worksheet.row_dimensions[2].height = 24
+    worksheet.row_dimensions[3].height = 8
+
+    add_kpi_cards(
+        worksheet=worksheet,
+        base_records=base_records,
+        cigam_records=cigam_records,
+        comparison_results=comparison_results,
     )
 
-    worksheet["A3"] = "Métrica"
-    worksheet["B3"] = "Quantidade"
-    worksheet["C3"] = "Descrição"
+    add_dashboard_charts(
+        worksheet=worksheet,
+        comparison_results=comparison_results,
+    )
 
-    for cell in worksheet[3]:
-        cell.fill = HEADER_FILL
-        cell.font = HEADER_FONT
-        cell.alignment = Alignment(
-            horizontal="center",
-            vertical="center",
-            wrap_text=True,
+    add_dashboard_legend(
+        worksheet=worksheet,
+        start_row=28,
+    )
+
+    table_start_row = 44
+    style_merged_range(
+        worksheet,
+        f"A{table_start_row}:F{table_start_row}",
+        DASHBOARD_DARK_BLUE_FILL,
+        Font(
+            name="Aptos",
+            bold=True,
+            size=13,
+            color="FFFFFF",
+        ),
+        horizontal="left",
+    )
+    worksheet.cell(
+        row=table_start_row,
+        column=1,
+        value="Resumo detalhado",
+    )
+    worksheet.row_dimensions[table_start_row].height = 27
+
+    header_row = table_start_row + 1
+    headers = (
+        (1, 2, "Métrica"),
+        (3, 3, "Quantidade"),
+        (4, 6, "Descrição"),
+    )
+    for start_column, end_column, label in headers:
+        cell_range = (
+            f"{get_column_letter(start_column)}{header_row}:"
+            f"{get_column_letter(end_column)}{header_row}"
         )
-
-    worksheet.row_dimensions[3].height = 30
+        style_merged_range(
+            worksheet,
+            cell_range,
+            HEADER_FILL,
+            HEADER_FONT,
+        )
+        worksheet.cell(
+            row=header_row,
+            column=start_column,
+            value=label,
+        )
+    worksheet.row_dimensions[header_row].height = 25
 
     metrics = [
         (
             "Registros da Base Fiscal",
             len(base_records),
-            "Total de registros na Base Fiscal",
+            "Total de registros carregados da Base Fiscal",
         ),
         (
             "Registros do CIGAM",
             len(cigam_records),
-            "Total de registros no NF_FISCAL_ENTRADA",
+            "Total de registros filtrados no NF_FISCAL_ENTRADA",
         ),
         (
             "Pares associados",
             len(comparison_results["comparisons"]),
-            "Pares associados pelo matching",
+            "Pares associados pelas regras de matching",
         ),
         (
             "Divergências confirmadas",
             len(comparison_results["divergent"]),
-            "Pares com divergências confirmadas",
+            "Pares com pelo menos uma divergência confirmada",
         ),
         (
             "Somente revisão",
             len(comparison_results["review_pending"]),
-            "Pares somente com diferenças em revisão",
+            "Pares com diferenças classificadas somente para revisão",
         ),
         (
             "Sem divergências",
@@ -954,122 +1100,686 @@ def create_summary_sheet(
         (
             "Notas não encontradas",
             len(comparison_results["invoice_not_found"]),
-            "Linhas do CIGAM sem nota correspondente",
+            "Linhas do CIGAM sem nota correspondente na Base Fiscal",
         ),
         (
             "Itens da Base não utilizados",
             len(comparison_results["unused_base"]),
-            "Itens da Base Fiscal não utilizados",
+            "Itens da Base Fiscal não utilizados no matching",
         ),
     ]
 
-    for metric in metrics:
-        worksheet.append(metric)
+    row_number = header_row + 1
+    for index, (metric_label, quantity, description) in enumerate(metrics):
+        fill = PatternFill(
+            fill_type="solid",
+            fgColor="F3F6FA" if index % 2 == 0 else "E7EDF5",
+        )
+        worksheet.merge_cells(
+            start_row=row_number,
+            start_column=1,
+            end_row=row_number,
+            end_column=2,
+        )
+        worksheet.merge_cells(
+            start_row=row_number,
+            start_column=4,
+            end_row=row_number,
+            end_column=6,
+        )
+        worksheet.cell(
+            row=row_number,
+            column=1,
+            value=metric_label,
+        )
+        worksheet.cell(
+            row=row_number,
+            column=3,
+            value=quantity,
+        )
+        worksheet.cell(
+            row=row_number,
+            column=4,
+            value=description,
+        )
+        for column_number in range(1, 7):
+            cell = worksheet.cell(row=row_number, column=column_number)
+            cell.fill = fill
+            cell.font = Font(name="Aptos", size=10, color="1F1F1F")
+            cell.alignment = Alignment(
+                horizontal="right" if column_number == 3 else "left",
+                vertical="center",
+                wrap_text=True,
+            )
+        worksheet.cell(row=row_number, column=3).font = Font(
+            name="Aptos",
+            bold=True,
+            size=10,
+            color="1F1F1F",
+        )
+        worksheet.cell(row=row_number, column=3).number_format = "#,##0"
+        worksheet.row_dimensions[row_number].height = 22
+        row_number += 1
 
-    start_row = worksheet.max_row + 3
+    # Tabelas por campo, lado a lado
+    details_start_row = row_number + 2
+    divergence_title_range = (
+        f"A{details_start_row}:C{details_start_row}"
+    )
+    review_title_range = (
+        f"E{details_start_row}:G{details_start_row}"
+    )
 
+    style_merged_range(
+        worksheet,
+        divergence_title_range,
+        DASHBOARD_RED_FILL,
+        DASHBOARD_WHITE_FONT,
+        horizontal="left",
+    )
     worksheet.cell(
-        row=start_row,
+        row=details_start_row,
         column=1,
         value="Divergências confirmadas por campo",
     )
 
-    worksheet.cell(
-        row=start_row,
-        column=1,
-    ).font = Font(
-        bold=True,
-        color="FFFFFF",
+    style_merged_range(
+        worksheet,
+        review_title_range,
+        DASHBOARD_YELLOW_FILL,
+        DASHBOARD_WHITE_FONT,
+        horizontal="left",
     )
-
     worksheet.cell(
-        row=start_row,
-        column=1,
-    ).fill = HEADER_FILL
-
-    row_number = start_row + 1
-
-    for field_name, count in comparison_results[
-        "difference_count_by_field"
-    ].items():
-
-        worksheet.cell(
-            row=row_number,
-            column=1,
-            value=field_name,
-        )
-
-        worksheet.cell(
-            row=row_number,
-            column=2,
-            value=count,
-        )
-
-        worksheet.cell(
-            row=row_number,
-            column=1,
-        ).fill = RED_FILL
-
-        row_number += 1
-
-    row_number += 2
-
-    worksheet.cell(
-        row=row_number,
-        column=1,
+        row=details_start_row,
+        column=5,
         value="Diferenças em revisão por campo",
     )
 
-    worksheet.cell(
-        row=row_number,
-        column=1,
-    ).font = Font(
-        bold=True,
-        color="FFFFFF",
+    differences = sorted(
+        comparison_results["difference_count_by_field"].items(),
+        key=lambda item: item[1],
+        reverse=True,
+    )
+    review_differences = sorted(
+        comparison_results["review_count_by_field"].items(),
+        key=lambda item: item[1],
+        reverse=True,
     )
 
-    worksheet.cell(
-        row=row_number,
-        column=1,
-    ).fill = HEADER_FILL
+    max_detail_rows = max(len(differences), len(review_differences))
+    for offset in range(max_detail_rows):
+        current_row = details_start_row + 1 + offset
 
-    row_number += 1
+        if offset < len(differences):
+            field_name, count = differences[offset]
+            worksheet.merge_cells(
+                start_row=current_row,
+                start_column=1,
+                end_row=current_row,
+                end_column=2,
+            )
+            worksheet.cell(
+                row=current_row,
+                column=1,
+                value=field_name,
+            )
+            worksheet.cell(
+                row=current_row,
+                column=3,
+                value=count,
+            )
+            for column_number in range(1, 4):
+                cell = worksheet.cell(row=current_row, column=column_number)
+                cell.fill = RED_FILL
+                cell.font = Font(name="Aptos", size=10, color="1F1F1F")
+                cell.alignment = Alignment(vertical="center")
+            worksheet.cell(row=current_row, column=3).alignment = Alignment(
+                horizontal="right",
+                vertical="center",
+            )
+            worksheet.cell(row=current_row, column=3).number_format = "#,##0"
 
-    for field_name, count in comparison_results[
-        "review_count_by_field"
-    ].items():
+        if offset < len(review_differences):
+            field_name, count = review_differences[offset]
+            worksheet.merge_cells(
+                start_row=current_row,
+                start_column=5,
+                end_row=current_row,
+                end_column=6,
+            )
+            worksheet.cell(
+                row=current_row,
+                column=5,
+                value=field_name,
+            )
+            worksheet.cell(
+                row=current_row,
+                column=7,
+                value=count,
+            )
+            for column_number in range(5, 8):
+                cell = worksheet.cell(row=current_row, column=column_number)
+                cell.fill = YELLOW_FILL
+                cell.font = Font(name="Aptos", size=10, color="1F1F1F")
+                cell.alignment = Alignment(vertical="center")
+            worksheet.cell(row=current_row, column=7).alignment = Alignment(
+                horizontal="right",
+                vertical="center",
+            )
+            worksheet.cell(row=current_row, column=7).number_format = "#,##0"
 
-        worksheet.cell(
-            row=row_number,
-            column=1,
-            value=field_name,
-        )
+        worksheet.row_dimensions[current_row].height = 20
 
-        worksheet.cell(
-            row=row_number,
-            column=2,
-            value=count,
-        )
+    # Larguras do painel principal
+    widths = {
+        "A": 18,
+        "B": 18,
+        "C": 14,
+        "D": 4,
+        "E": 18,
+        "F": 18,
+        "G": 14,
+        "H": 4,
+        "I": 16,
+        "J": 16,
+        "K": 16,
+        "L": 16,
+    }
+    for column_letter, width in widths.items():
+        worksheet.column_dimensions[column_letter].width = width
 
-        worksheet.cell(
-            row=row_number,
-            column=1,
-        ).fill = YELLOW_FILL
+    # Fontes auxiliares dos gráficos ficam fora da área gerencial.
+    for column_letter in ("X", "Y", "AA", "AB", "AD", "AE"):
+        worksheet.column_dimensions[column_letter].width = 2
 
-        row_number += 1
-
-    worksheet.column_dimensions["A"].width = 35
-    worksheet.column_dimensions["B"].width = 15
-    worksheet.column_dimensions["C"].width = 50
-
-    add_color_legend(
-        worksheet
-    )
+    for row in worksheet.iter_rows(
+        min_row=1,
+        max_row=worksheet.max_row,
+        min_col=24,
+        max_col=31,
+    ):
+        for cell in row:
+            cell.font = Font(color="FFFFFF")
 
     worksheet.freeze_panes = "A4"
+    worksheet.auto_filter.ref = f"A{header_row}:F{row_number - 1}"
+    worksheet.print_area = f"A1:L{details_start_row + max_detail_rows}"
+    worksheet.sheet_view.zoomScale = 85
 
     return worksheet
 
+def style_merged_range(
+    worksheet,
+    cell_range,
+    fill,
+    font,
+    horizontal="center",
+    vertical="center",
+):
+    worksheet.merge_cells(cell_range)
+
+    top_left_cell = worksheet[
+        cell_range.split(":")[0]
+    ]
+
+    top_left_cell.fill = fill
+    top_left_cell.font = font
+    top_left_cell.alignment = Alignment(
+        horizontal=horizontal,
+        vertical=vertical,
+        wrap_text=True,
+    )
+
+    for row in worksheet[cell_range]:
+        for cell in row:
+            cell.fill = fill
+
+
+def create_kpi_card(
+    worksheet,
+    start_column,
+    end_column,
+    label_row,
+    value_row,
+    label,
+    value,
+    fill,
+):
+    label_range = (
+        f"{get_column_letter(start_column)}{label_row}:"
+        f"{get_column_letter(end_column)}{label_row}"
+    )
+    value_range = (
+        f"{get_column_letter(start_column)}{value_row}:"
+        f"{get_column_letter(end_column)}{value_row}"
+    )
+
+    style_merged_range(
+        worksheet,
+        label_range,
+        fill,
+        Font(
+            name="Aptos",
+            color="FFFFFF",
+            bold=True,
+            size=9,
+        ),
+    )
+    style_merged_range(
+        worksheet,
+        value_range,
+        fill,
+        Font(
+            name="Aptos Display",
+            color="FFFFFF",
+            bold=True,
+            size=20,
+        ),
+    )
+    worksheet.cell(
+        row=label_row,
+        column=start_column,
+        value=label,
+    )
+    worksheet.cell(
+        row=value_row,
+        column=start_column,
+        value=value,
+    )
+    worksheet.cell(
+        row=value_row,
+        column=start_column,
+    ).number_format = "#,##0"
+    worksheet.row_dimensions[label_row].height = 22
+    worksheet.row_dimensions[value_row].height = 34
+
+def add_kpi_cards(
+    worksheet,
+    base_records,
+    cigam_records,
+    comparison_results,
+):
+    paired_count = len(comparison_results["comparisons"])
+    divergent_count = len(comparison_results["divergent"])
+    review_count = len(comparison_results["review_pending"])
+    without_difference_count = len(
+        comparison_results["without_difference"]
+    )
+    unresolved_count = len(comparison_results["unresolved"])
+    invoice_not_found_count = len(
+        comparison_results["invoice_not_found"]
+    )
+    unused_base_count = len(comparison_results["unused_base"])
+
+    cards = [
+        (1, 2, "BASE FISCAL", len(base_records), DASHBOARD_BLUE_FILL),
+        (3, 4, "CIGAM", len(cigam_records), DASHBOARD_BLUE_FILL),
+        (5, 6, "PARES ASSOCIADOS", paired_count, DASHBOARD_GREEN_FILL),
+        (7, 8, "DIVERGÊNCIAS", divergent_count, DASHBOARD_RED_FILL),
+        (9, 10, "EM REVISÃO", review_count, DASHBOARD_YELLOW_FILL),
+        (
+            11,
+            12,
+            "SEM DIVERGÊNCIAS",
+            without_difference_count,
+            DASHBOARD_GREEN_FILL,
+        ),
+    ]
+
+    for start_column, end_column, label, value, fill in cards:
+        create_kpi_card(
+            worksheet=worksheet,
+            start_column=start_column,
+            end_column=end_column,
+            label_row=4,
+            value_row=5,
+            label=label,
+            value=value,
+            fill=fill,
+        )
+
+    secondary_cards = [
+        (
+            1,
+            4,
+            "MATCHES NÃO RESOLVIDOS",
+            unresolved_count,
+            DASHBOARD_ORANGE_FILL,
+        ),
+        (
+            5,
+            8,
+            "NOTAS NÃO ENCONTRADAS",
+            invoice_not_found_count,
+            DASHBOARD_RED_FILL,
+        ),
+        (
+            9,
+            12,
+            "BASE NÃO UTILIZADA",
+            unused_base_count,
+            DASHBOARD_GRAY_FILL,
+        ),
+    ]
+
+    for start_column, end_column, label, value, fill in secondary_cards:
+        create_kpi_card(
+            worksheet=worksheet,
+            start_column=start_column,
+            end_column=end_column,
+            label_row=7,
+            value_row=8,
+            label=label,
+            value=value,
+            fill=fill,
+        )
+
+    worksheet.row_dimensions[6].height = 8
+    worksheet.row_dimensions[9].height = 8
+    worksheet.row_dimensions[10].height = 8
+
+def write_chart_data(
+    worksheet,
+    start_row,
+    start_column,
+    title,
+    data,
+):
+    worksheet.cell(row=start_row, column=start_column, value=title)
+    worksheet.cell(
+        row=start_row,
+        column=start_column + 1,
+        value="Quantidade",
+    )
+
+    for position, (label, value) in enumerate(
+        data,
+        start=start_row + 1,
+    ):
+        worksheet.cell(
+            row=position,
+            column=start_column,
+            value=label,
+        )
+        worksheet.cell(
+            row=position,
+            column=start_column + 1,
+            value=int(value),
+        )
+
+    return start_row + 1, start_row + len(data)
+
+def add_result_doughnut_chart(
+    worksheet,
+    comparison_results,
+):
+    chart_data = [
+        (
+            "Divergências confirmadas",
+            len(comparison_results["divergent"]),
+        ),
+        (
+            "Somente revisão",
+            len(comparison_results["review_pending"]),
+        ),
+        (
+            "Sem divergências",
+            len(comparison_results["without_difference"]),
+        ),
+    ]
+
+    first_data_row, last_data_row = write_chart_data(
+        worksheet=worksheet,
+        start_row=2,
+        start_column=24,
+        title="Resultado",
+        data=chart_data,
+    )
+
+    chart = DoughnutChart()
+    chart.title = "Resultado dos pares associados"
+    chart.style = 10
+    chart.holeSize = 58
+    chart.height = 7.3
+    chart.width = 13.7
+
+    data = Reference(
+        worksheet,
+        min_col=25,
+        min_row=first_data_row,
+        max_row=last_data_row,
+    )
+    categories = Reference(
+        worksheet,
+        min_col=24,
+        min_row=first_data_row,
+        max_row=last_data_row,
+    )
+    chart.add_data(data, titles_from_data=False)
+    chart.set_categories(categories)
+
+    chart.dataLabels = DataLabelList()
+    chart.dataLabels.showVal = True
+    chart.dataLabels.showPercent = True
+    chart.dataLabels.showCatName = False
+    chart.dataLabels.showSerName = False
+    chart.dataLabels.showLegendKey = False
+    chart.dataLabels.showLeaderLines = True
+    chart.legend.position = "b"
+
+    worksheet.add_chart(chart, "A11")
+
+def add_horizontal_bar_chart(
+    worksheet,
+    chart_title,
+    source_data,
+    helper_start_row,
+    helper_start_column,
+    chart_position,
+    chart_color,
+    top_limit=8,
+):
+    ordered_data = sorted(
+        source_data.items(),
+        key=lambda item: item[1],
+        reverse=True,
+    )
+    top_data = ordered_data[:top_limit]
+
+    if not top_data:
+        top_data = [("Sem registros", 0)]
+
+    first_data_row, last_data_row = write_chart_data(
+        worksheet=worksheet,
+        start_row=helper_start_row,
+        start_column=helper_start_column,
+        title="Campo",
+        data=top_data,
+    )
+
+    chart = BarChart()
+    chart.type = "bar"
+    chart.style = 10
+    chart.title = chart_title
+    chart.height = 7.3
+    chart.width = 13.7
+    chart.gapWidth = 55
+
+    data = Reference(
+        worksheet,
+        min_col=helper_start_column + 1,
+        min_row=first_data_row,
+        max_row=last_data_row,
+    )
+    categories = Reference(
+        worksheet,
+        min_col=helper_start_column,
+        min_row=first_data_row,
+        max_row=last_data_row,
+    )
+    chart.add_data(data, titles_from_data=False)
+    chart.set_categories(categories)
+
+    chart.dataLabels = DataLabelList()
+
+    chart.dataLabels = DataLabelList()
+
+    # Mostra somente a quantidade no final da barra.
+    chart.dataLabels.showVal = True
+
+    # O nome do campo será mostrado pelo eixo vertical,
+    # à esquerda da barra.
+    chart.dataLabels.showCatName = False
+
+    # Evita textos como "Série1".
+    chart.dataLabels.showSerName = False
+    chart.dataLabels.showLegendKey = False
+    chart.dataLabels.showPercent = False
+
+    # Número depois da barra.
+    chart.dataLabels.dLblPos = "outEnd"
+
+    chart.legend = None
+    chart.x_axis.title = None
+    chart.y_axis.title = None
+
+    # Mantém visíveis os nomes dos campos no eixo vertical.
+    chart.y_axis.delete = False
+    chart.y_axis.tickLblPos = "nextTo"
+
+    # Mantém o eixo numérico visível.
+    chart.x_axis.delete = False
+    chart.x_axis.tickLblPos = "nextTo"
+
+
+    if chart.series:
+        series = chart.series[0]
+        series.graphicalProperties.solidFill = chart_color
+        series.graphicalProperties.line.solidFill = chart_color
+
+    worksheet.add_chart(chart, chart_position)
+
+def add_dashboard_charts(
+    worksheet,
+    comparison_results,
+):
+    add_result_doughnut_chart(
+        worksheet=worksheet,
+        comparison_results=comparison_results,
+    )
+
+    add_horizontal_bar_chart(
+        worksheet=worksheet,
+        chart_title="Top 8 divergências confirmadas por campo",
+        source_data=comparison_results["difference_count_by_field"],
+        helper_start_row=2,
+        helper_start_column=27,
+        chart_position="G11",
+        chart_color="C00000",
+        top_limit=8,
+    )
+
+    add_horizontal_bar_chart(
+        worksheet=worksheet,
+        chart_title="Top 8 diferenças em revisão por campo",
+        source_data=comparison_results["review_count_by_field"],
+        helper_start_row=2,
+        helper_start_column=30,
+        chart_position="A27",
+        chart_color="BF9000",
+        top_limit=8,
+    )
+
+def add_dashboard_legend(
+    worksheet,
+    start_row=28,
+):
+    style_merged_range(
+        worksheet,
+        f"G{start_row}:L{start_row}",
+        HEADER_FILL,
+        HEADER_FONT,
+    )
+    worksheet.cell(
+        row=start_row,
+        column=7,
+        value="Legenda de cores",
+    )
+
+    legend_items = [
+        ("Vermelho", "Divergência confirmada", RED_FILL),
+        ("Amarelo", "Diferença pendente de revisão fiscal", YELLOW_FILL),
+        (
+            "Laranja",
+            "Match por eliminação com confiança baixa",
+            LOW_CONFIDENCE_FILL,
+        ),
+        ("Verde", "Registro sem divergência", GREEN_FILL),
+        ("Azul", "Cabeçalhos, títulos e indicadores", HEADER_FILL),
+    ]
+
+    for legend_row, (color_name, description, fill) in enumerate(
+        legend_items,
+        start=start_row + 1,
+    ):
+        worksheet.merge_cells(
+            start_row=legend_row,
+            start_column=7,
+            end_row=legend_row,
+            end_column=8,
+        )
+        worksheet.merge_cells(
+            start_row=legend_row,
+            start_column=9,
+            end_row=legend_row,
+            end_column=12,
+        )
+        color_cell = worksheet.cell(
+            row=legend_row,
+            column=7,
+            value=color_name,
+        )
+        color_cell.fill = fill
+        color_cell.font = Font(
+            name="Aptos",
+            bold=True,
+            color="FFFFFF" if color_name != "Amarelo" else "1F1F1F",
+        )
+        color_cell.alignment = Alignment(
+            horizontal="center",
+            vertical="center",
+        )
+        for column_number in range(7, 9):
+            worksheet.cell(row=legend_row, column=column_number).fill = fill
+
+        description_cell = worksheet.cell(
+            row=legend_row,
+            column=9,
+            value=description,
+        )
+        description_cell.font = Font(
+            name="Aptos",
+            size=10,
+            color="1F1F1F",
+        )
+        description_cell.fill = PatternFill(
+            fill_type="solid",
+            fgColor="F3F6FA",
+        )
+        description_cell.alignment = Alignment(
+            vertical="center",
+            wrap_text=True,
+        )
+        for column_number in range(9, 13):
+            worksheet.cell(
+                row=legend_row,
+                column=column_number,
+            ).fill = PatternFill(
+                fill_type="solid",
+                fgColor="F3F6FA",
+            )
+        worksheet.row_dimensions[legend_row].height = 23
 
 def create_workbook(
     base_records,
