@@ -20,6 +20,7 @@ from .comparison_rules import (
 )
 from .comparator import (
     NUMERIC_FIELDS,
+    build_icms_groups,
     compare_matched_records,
 )
 from .matcher import (
@@ -153,7 +154,6 @@ METADATA_COLUMNS = [
     "DIFFERENT_FIELDS",
     "REVIEW_FIELDS",
 ]
-
 
 KEY_OUTPUT_FIELDS = [
     "CD_UNI_NEG",
@@ -453,6 +453,7 @@ def highlight_low_confidence_row(
 ):
     red_color = RED_FILL.fgColor.rgb
     yellow_color = YELLOW_FILL.fgColor.rgb
+    green_color = GREEN_FILL.fgColor.rgb
 
     for column_number in range(
         1,
@@ -470,6 +471,7 @@ def highlight_low_confidence_row(
             and current_color in {
                 red_color,
                 yellow_color,
+                green_color,
             }
         ):
             continue
@@ -525,6 +527,58 @@ def write_comparison_header(worksheet):
     }
 
 
+def get_fiscal_field_statuses(
+    comparison: dict,
+) -> dict:
+    """
+    Retorna o resultado fiscal de cada campo
+    que possui regra específica.
+
+    Esses resultados serão usados apenas
+    para colorir as colunas existentes
+    BASE_* e CIGAM_*.
+    """
+
+    return {
+        "CTS_ICMS": comparison[
+            "status_cst"
+        ],
+        "VLR_ICMS": comparison[
+            "status_vlr_icms"
+        ],
+        "ICMS_OUTROS": comparison[
+            "status_icms_outros"
+        ],
+        "ICMS_NAO_TRI": comparison[
+            "status_icms_nao_tri"
+        ],
+    }
+
+
+def get_fiscal_status_fill(
+    status: str,
+):
+    """
+    Define a cor do campo conforme
+    o resultado da regra fiscal.
+    """
+
+    normalized_status = str(
+        status or ""
+    ).strip().upper()
+
+    if normalized_status == "ERRADO":
+        return RED_FILL
+
+    if normalized_status == "REVISÃO":
+        return YELLOW_FILL
+
+    if normalized_status == "CORRETO":
+        return GREEN_FILL
+
+    return None
+
+
 def write_comparison_row(
     worksheet,
     comparison,
@@ -538,6 +592,12 @@ def write_comparison_row(
 
     review_fields = set(
         comparison["review_fields"]
+    )
+
+    fiscal_field_statuses = (
+        get_fiscal_field_statuses(
+            comparison
+        )
     )
 
     metadata = {
@@ -616,13 +676,29 @@ def write_comparison_row(
             ),
         )
 
-        if field_name in different_fields:
+        # Campos com regra fiscal específica utilizam
+        # CORRETO / ERRADO / REVISÃO calculado no comparator.
+        if field_name in fiscal_field_statuses:
+            fiscal_status = (
+                fiscal_field_statuses[
+                    field_name
+                ]
+            )
 
+            fiscal_fill = get_fiscal_status_fill(
+                fiscal_status
+            )
+
+            if fiscal_fill is not None:
+                base_cell.fill = fiscal_fill
+                cigam_cell.fill = fiscal_fill
+
+        # Demais campos continuam usando a regra antiga.
+        elif field_name in different_fields:
             base_cell.fill = RED_FILL
             cigam_cell.fill = RED_FILL
 
         elif field_name in review_fields:
-
             base_cell.fill = YELLOW_FILL
             cigam_cell.fill = YELLOW_FILL
 
@@ -1942,10 +2018,20 @@ def main():
         cigam_records,
     )
 
+    print(
+        "Calculando grupos consolidados "
+        "de ICMS..."
+    )
+
+    icms_groups = build_icms_groups(
+        cigam_records
+    )
+
     print("Comparando campos...")
 
     comparison_results = compare_matched_records(
-        matching_results
+        matching_results=matching_results,
+        icms_groups=icms_groups,
     )
 
     print("Criando arquivo Excel...")
