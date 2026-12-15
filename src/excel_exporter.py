@@ -40,8 +40,8 @@ OUTPUT_FILE = OUTPUT_DIR / "Fiscal_Comparison.xlsx"
 # ============================================================
 REPORT_MODE = "DAILY"
 # REPORT_MODE = "MONTHLY"
-# REPORT_START_DATE = date(2026, 11, 1)
-# REPORT_END_DATE = date(2026, 11, 30)
+# REPORT_START_DATE = date(2026, 12, 11)
+# REPORT_END_DATE = date(2026, 12, 14)
 
 INTEGER_NUMERIC_FORMAT = "0"
 DECIMAL_NUMERIC_FORMAT = "0.###############################"
