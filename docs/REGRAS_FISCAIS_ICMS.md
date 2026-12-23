@@ -46,10 +46,14 @@ ERRADO > REVISÃO > CORRETO
 
 | CST/CSOSN XML | Condição | CST esperado no CIGAM |
 |---|---|---:|
+| 000 | **Igualdade com CST CIGAM 000 (prioridade sobre demais condições)** | 000 |
 | 000 | CFOP 1101/2101, 1102/2102, 1151/2151, 1152/2152, 2949, 1201/2201 ou 1202/2202 | 000 |
 | 000 | TO 2949B, 2949F ou 2949D | 000 |
 | 000 | Demais CFOPs, sem TO especial | 090 |
+| 020 | **Igualdade com CST CIGAM 020 (prioridade sobre demais condições)** | 020 |
 | 020 | Somente 1101/2101, 1151/2151, 1152/2152, 1201/2201 ou 1202/2202 | 020 |
+| 020 | CFOP fora da lista especial | 090 |
+| 020 | CFOP ausente | REVISÃO |
 | 040 | Qualquer CFOP | 040 |
 | 041 | Qualquer CFOP | 041 |
 | 051 | Qualquer CFOP | 051 |
@@ -62,6 +66,8 @@ ERRADO > REVISÃO > CORRETO
 
 ### 3.1 CST XML 000
 
+**Prioridade: se o CIGAM possuir CST `000`, o resultado é `CORRETO` independentemente de CFOP ou TO.** Essa igualdade tem prioridade sobre as demais condições.
+
 O CIGAM deve possuir CST `000` quando:
 
 - o CFOP for 1101/2101, 1102/2102, 1151/2151, 1152/2152, 2949, 1201/2201 ou 1202/2202; ou
@@ -73,15 +79,20 @@ Se CFOP e TO estiverem ambos ausentes, o resultado será `REVISÃO`. A ausência
 
 ### 3.2 CST XML 020
 
-O CST esperado no CIGAM é `020`, exclusivamente para:
+**Prioridade: se o CIGAM possuir CST `020`, o resultado é `CORRETO` independentemente de CFOP ou TO.** Essa igualdade tem prioridade sobre as demais condições.
 
-- 1101/2101;
-- 1151/2151;
-- 1152/2152;
-- 1201/2201;
-- 1202/2202.
+Sem igualdade (CIGAM ≠ 020), o CST esperado no CIGAM é:
 
-CFOP fora da lista resulta em `ERRADO`. CFOP ausente resulta em `REVISÃO`. Não determinar automaticamente outro CST.
+- `020` para CFOP da lista especial: 1101/2101, 1151/2151, 1152/2152, 1201/2201, 1202/2202;
+- `090` para CFOPs fora da lista especial (ex.: 5102);
+- `REVISÃO` quando o CFOP necessário estiver ausente.
+
+Se o CIGAM possuir o CST esperado → `CORRETO`.
+Se o CIGAM for diferente do CST esperado → `ERRADO`.
+
+Exemplo: XML 020 + CIGAM 090 + CFOP 5102 = `CORRETO`.
+
+CFOP ausente resulta em `REVISÃO`. Não determinar automaticamente outro CST.
 
 ### 3.3 CST XML 040, 041, 051, 054, 060 e 090
 
@@ -192,15 +203,15 @@ O agrupamento usa todos os registros CIGAM do conjunto processado, não apenas o
 | 090 | Soma de `VLR_ENTRADA` do grupo | 0 |
 | CSOSN 101 | Soma de `VLR_ENTRADA` do grupo | 0 |
 | CSOSN 102 | Soma de `VLR_ENTRADA` do grupo | 0 |
-| 020 | 0 | Soma de (`VLR_ENTRADA` - `BASE_ICMS`) |
+| 020 | Soma de `VLR_ENTRADA` do grupo (ICMS_OUTROS) | Soma de (`VLR_ENTRADA` - `BASE_ICMS`) do grupo (ICMS_NAO_TRI) |
 | 040 | 0 | Soma de `VLR_ENTRADA` do grupo |
 | 041 | 0 | Soma de `VLR_ENTRADA` do grupo |
 
 ### 8.1 CST 020
 
 ```text
-ICMS_OUTROS esperado = 0
-ICMS_NAO_TRI esperado = SOMA(VLR_ENTRADA - BASE_ICMS)
+ICMS_OUTROS esperado = SOMA(VLR_ENTRADA) do grupo (NF + CST)
+ICMS_NAO_TRI esperado = SOMA(VLR_ENTRADA - BASE_ICMS) do mesmo grupo
 ```
 
 Se `VLR_ENTRADA` ou `BASE_ICMS` estiver ausente ou inválido em qualquer item necessário ao cálculo, o campo correspondente será `REVISÃO`.
@@ -340,3 +351,16 @@ Carregar registros do CIGAM e Base Fiscal
 7. Não ampliar regras fiscais sem documentação ou confirmação formal.
 8. Registrar internamente valor esperado, encontrado, status e motivo para auditoria, mesmo que esses dados não sejam exibidos em novas colunas no Excel.
 9. Manter a estrutura preparada para futuras regras de PIS, COFINS e IPI.
+
+---
+
+## 16. Exceção para Notas de Serviço (MODELO_FORMULARIO 01)
+
+Para notas fiscais de serviço com `MODELO_FORMULARIO = 01`:
+
+- `NCM` / `CD_CLASS_FISCAL` **não é obrigatório**;
+- **Não gerar divergência de NCM** (o campo não deve ser comparado);
+- **Não incluir NCM em `DIFFERENT_FIELDS`**;
+- Preservar as demais comparações (CST, VLR_ICMS, ICMS_OUTROS, ICMS_NAO_TRI) e o matching normal.
+
+Essa exceção aplica-se apenas ao campo NCM/CD_CLASS_FISCAL. Todos os demais campos fiscais continuam sendo validados conforme as regras padrão.

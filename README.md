@@ -255,6 +255,19 @@ Quando nenhuma nota possui a mesma combinação completa, o registro recebe:
 NOTA_NAO_ENCONTRADA
 ```
 
+### Exceção para Notas de Serviço (MODELO_FORMULARIO 1 ou 01)
+
+Para notas fiscais de serviço com `MODELO_FORMULARIO = 1` ou `MODELO_FORMULARIO = 01`:
+
+- `CD_CLASS_FISCAL` / `NCM` **não é obrigatório**;
+- **Não comparar NCM** entre Base Fiscal e CIGAM;
+- **Não gerar divergência de NCM**;
+- **Não incluir `CD_CLASS_FISCAL` em `DIFFERENT_FIELDS`**;
+- Preservar todas as demais comparações (quantidades, valores, CST, ICMS, PIS, COFINS, IPI);
+- Não alterar o matching dos itens.
+
+Para os demais modelos de formulário, a comparação normal de `CD_CLASS_FISCAL` / `NCM` permanece ativa.
+
 ## Matching dos itens
 
 O matching é executado dentro de cada nota. Cada linha da Base Fiscal e cada linha do CIGAM pode ser utilizada no máximo uma vez.

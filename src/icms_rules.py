@@ -259,6 +259,15 @@ def validate_cst_000(
 ) -> IcmsCstValidationResult:
     xml_cst = "000"
 
+    if cigam_cst == "000":
+        return build_validation_result(
+            xml_cst=xml_cst,
+            cigam_cst=cigam_cst,
+            expected_cigam_cst="000",
+            cfop=cfop,
+            to=to,
+        )
+
     if not cfop and not to:
         return build_review_result(
             xml_cst=xml_cst,
@@ -300,6 +309,15 @@ def validate_cst_020(
 ) -> IcmsCstValidationResult:
     xml_cst = "020"
 
+    if cigam_cst == "020":
+        return build_validation_result(
+            xml_cst=xml_cst,
+            cigam_cst=cigam_cst,
+            expected_cigam_cst="020",
+            cfop=cfop,
+            to=to,
+        )
+
     if not cfop:
         return build_review_result(
             xml_cst=xml_cst,
@@ -312,24 +330,15 @@ def validate_cst_020(
             ),
         )
 
-    if cfop not in CFOPS_CST_020:
-        return IcmsCstValidationResult(
-            status=STATUS_ERRADO,
-            xml_cst=xml_cst,
-            cigam_cst=cigam_cst,
-            expected_cigam_cst="020",
-            cfop=cfop,
-            to=to,
-            reason=(
-                f"CFOP {cfop} não permitido "
-                "para a regra do CST 020."
-            ),
-        )
+    if cfop in CFOPS_CST_020:
+        expected_cst = "020"
+    else:
+        expected_cst = "090"
 
     return build_validation_result(
         xml_cst=xml_cst,
         cigam_cst=cigam_cst,
-        expected_cigam_cst="020",
+        expected_cigam_cst=expected_cst,
         cfop=cfop,
         to=to,
     )
@@ -717,6 +726,59 @@ def main():
 
     print_test(
         title="CST 020 / CFOP ausente",
+        xml_cst="020",
+        cigam_cst="020",
+    )
+
+    print()
+    print("=" * 80)
+    print("TESTES DAS NOVAS REGRAS CONFIRMADAS")
+    print("=" * 80)
+
+    print_test(
+        title="TESTE 1: XML 000, CIGAM 000, CFOP 6352 -> CORRETO prioridade igualdade",
+        xml_cst="000",
+        cigam_cst="000",
+        cfop="6352",
+    )
+
+    print_test(
+        title="TESTE 2: XML 000, CIGAM 090, CFOP 6352 -> CORRETO esperado 090",
+        xml_cst="000",
+        cigam_cst="090",
+        cfop="6352",
+    )
+
+    print_test(
+        title="TESTE 3: XML 000, CIGAM 090, CFOP 1101 -> ERRADO esperado 000",
+        xml_cst="000",
+        cigam_cst="090",
+        cfop="1101",
+    )
+
+    print_test(
+        title="TESTE 4: XML 020, CIGAM 020, CFOP 5102 -> CORRETO prioridade igualdade",
+        xml_cst="020",
+        cigam_cst="020",
+        cfop="5102",
+    )
+
+    print_test(
+        title="TESTE 5: XML 020, CIGAM 090, CFOP 5102 -> CORRETO esperado 090",
+        xml_cst="020",
+        cigam_cst="090",
+        cfop="5102",
+    )
+
+    print_test(
+        title="TESTE 6: XML 020, CIGAM 090, CFOP 1101 -> ERRADO esperado 020",
+        xml_cst="020",
+        cigam_cst="090",
+        cfop="1101",
+    )
+
+    print_test(
+        title="TESTE 7: XML 020, CIGAM 020, CFOP ausente -> CORRETO prioridade igualdade",
         xml_cst="020",
         cigam_cst="020",
     )

@@ -610,7 +610,14 @@ def compare_pair(
         }
     ]
 
+    modelo_formulario = normalize_text(
+        cigam_record.get("MODELO_FORMULARIO")
+    )
+    is_servico = modelo_formulario in {"1", "01"}
+
     for field_name in fields_to_analyze:
+        if is_servico and field_name == "CD_CLASS_FISCAL":
+            continue
         base_value = base_record.get(
             field_name
         )
@@ -997,9 +1004,7 @@ def calculate_icms_group(
 
     elif cst in ICMS_NAO_TRI_DIFFERENCE_CSTS:
 
-        expected_icms_outros = Decimal(
-            "0.00000"
-        )
+        expected_icms_outros = total_product_value
 
         if missing_product_value:
             status = STATUS_REVISAO
